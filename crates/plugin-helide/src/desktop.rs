@@ -29,40 +29,32 @@ fn niri(req: &Value) -> Result<Value> {
     Ok(v)
 }
 
-/// Focus the browser window that shows `title` (window titles are `<tab title> - Helide`),
-/// waiting briefly for the browser to update it. Falls back to the most recently focused browser window.
-pub fn focus_browser(title: Option<&str>) {
+/// Focus the most recently focused browser window, which is where the browser opens new tabs.
+/// Waits briefly for a window to appear in case the browser was just launched.
+pub fn focus_browser() {
     if std::env::var_os("NIRI_SOCKET").is_none() {
         return;
     }
-    let deadline = Instant::now() + Duration::from_millis(400);
-    let target = loop {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
         let Ok(v) = niri(&json!("Windows")) else { return };
         let wins = v.pointer("/Ok/Windows").and_then(Value::as_array).cloned().unwrap_or_default();
-        let browser: Vec<&Value> = wins
+        let recent = wins
             .iter()
             .filter(|w| w["app_id"].as_str().is_some_and(|a| APP_IDS.contains(&a)))
-            .collect();
-        let hit = title.and_then(|t| {
-            browser.iter().find(|w| w["title"].as_str().is_some_and(|wt| wt.starts_with(t)))
-        });
-        if let Some(w) = hit {
-            break w["id"].as_u64();
-        }
-        let recent = browser
-            .iter()
             .max_by_key(|w| {
                 let ts = &w["focus_timestamp"];
                 (ts["secs"].as_u64().unwrap_or(0), ts["nanos"].as_u64().unwrap_or(0))
             })
             .and_then(|w| w["id"].as_u64());
-        if title.is_none() || Instant::now() >= deadline {
-            break recent;
+        if let Some(id) = recent {
+            let _ = niri(&json!({"Action": {"FocusWindow": {"id": id}}}));
+            return;
         }
-        std::thread::sleep(Duration::from_millis(25));
-    };
-    if let Some(id) = target {
-        let _ = niri(&json!({"Action": {"FocusWindow": {"id": id}}}));
+        if Instant::now() >= deadline {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(100));
     }
 }
 
@@ -109,7 +101,16 @@ pub fn copy(text: &str) -> Result<()> {
     spawn(&["wl-copy", "--", text])
 }
 
-/// `$HELIDE_BROWSER`, else `helium-browser`.
+/// `$HELIDE_BROWSER`, else `helium-browser` from `$PATH` or `~/.local/bin`
+/// (which systemd user services don't have on `$PATH`).
 pub fn browser_command() -> String {
-    std::env::var("HELIDE_BROWSER").unwrap_or_else(|_| "helium-browser".into())
+    if let Ok(b) = std::env::var("HELIDE_BROWSER") {
+        return b;
+    }
+    let mut dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
+    dirs.extend(std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/bin")));
+    dirs.into_iter()
+        .map(|d| d.join("helium-browser"))
+        .find(|p| p.is_file())
+        .map_or_else(|| "helium-browser".into(), |p| p.to_string_lossy().into_owned())
 }

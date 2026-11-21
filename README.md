@@ -100,19 +100,21 @@ hyprbeam reload
 
 | source | how | kept fresh by |
 |---|---|---|
-| tabs | DevTools protocol: needs **Settings → Behavior → Let AI agents control Helide** | a websocket `Target.setDiscoverTargets` stream |
+| tabs | DevTools protocol, read-only: needs **Settings → Behavior → Let AI agents control Helide** | a websocket `Target.setDiscoverTargets` stream |
 | bookmarks | `<profile>/Bookmarks` (JSON) | inotify |
 | history | `<profile>/History` (SQLite, read with `immutable=1`, because the browser holds a lock) | inotify, at most every 3 s |
 
-* **Activating:** a tab switches to it and focuses its window in niri. A bookmark or history entry
-  opens in a new tab, or launches the browser if it isn't running.
-* **Actions:** tabs have `close` and `copy`. URLs have `here` (open in the current tab through the
-  address bar socket, which needs Synergy mode) and `copy`.
+* **Activating:** opens the URL with `helium-browser <url>`, as a normal tab in the most recently
+  used window, which then gets focus in niri. This applies to tabs too, so you get a new tab rather
+  than a switch to the open one. DevTools is only used to *list* tabs: Helide puts DevTools-created
+  tabs in its background Agent group and ignores DevTools activation.
+* **Actions:** `here` (open in the current tab through the address bar socket, which needs Synergy
+  mode) and `copy`.
 * **Filtering:** a match must be close to a perfect one and coherent: few contiguous runs, or every
   run starting a word, so `gh` matches GitHub and `yt` matches YouTube. History is weighted below
   apps, then by visits, typed count and recency.
 * **Env:** `HELIDE_USER_DATA_DIR` (default `~/.config/net.imput.helium`), `HELIDE_PROFILE`
-  (default: the last used profile), `HELIDE_BROWSER` (default `helium-browser`),
+  (default: the last used profile), `HELIDE_BROWSER` (default `helium-browser` from `PATH` or `~/.local/bin`),
   `HELIDE_MIN_QUALITY` (default `0.5`).
 
 ## Writing a built-in provider

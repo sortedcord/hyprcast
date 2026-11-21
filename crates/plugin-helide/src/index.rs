@@ -192,16 +192,10 @@ fn word_start(hay: Utf32Str<'_>, i: u32) -> bool {
 }
 
 fn item(score: f32, e: &Entry) -> Value {
-    let actions = match e.source {
-        Source::Tab => json!([
-            {"id": "close", "title": "Close Tab"},
-            {"id": "copy", "title": "Copy URL"},
-        ]),
-        _ => json!([
-            {"id": "here", "title": "Open in Current Tab"},
-            {"id": "copy", "title": "Copy URL"},
-        ]),
-    };
+    let actions = json!([
+        {"id": "here", "title": "Open in Current Tab"},
+        {"id": "copy", "title": "Copy URL"},
+    ]);
     let icon = match e.source {
         Source::Tab => "helium-browser",
         Source::Bookmark => "bookmarks",
@@ -248,13 +242,13 @@ mod tests {
 
     #[test]
     fn dedupe_prefers_tab() {
-        let tabs = Arc::new(vec![Entry::new(Source::Tab, "t:1".into(), "https://gh.com/".into(), "GitHub".into(), String::new(), 1.0)]);
+        let tabs = Arc::new(vec![Entry::new(Source::Tab, "u:tab".into(), "https://gh.com/".into(), "GitHub".into(), String::new(), 1.0)]);
         let hist = Arc::new(vec![
             Entry::new(Source::History, "u:https://gh.com".into(), "https://gh.com".into(), "GitHub".into(), String::new(), 3.0),
             Entry::new(Source::History, "u:x".into(), "https://x.org".into(), "Unrelated".into(), String::new(), 1.0),
         ]);
         let r = Searcher::default().search("github", &[tabs, hist], 10);
         assert_eq!(r.len(), 1);
-        assert_eq!(r[0]["key"], "t:1");
+        assert_eq!(r[0]["key"], "u:tab");
     }
 }

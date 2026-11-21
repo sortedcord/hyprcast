@@ -1,8 +1,8 @@
 //! hyprbeam-helide: a hyprbeam plugin for Helide (and Helium/Chromium) open tabs,
 //! bookmarks and history, all in one ranked, deduplicated list.
 //!
-//! Speaks the hyprbeam plugin protocol (NDJSON on stdio). Item keys:
-//! `t:<devtools target id>` for tabs, `u:<url>` for bookmarks and history.
+//! Speaks the hyprbeam plugin protocol (NDJSON on stdio). Item keys are `u:<url>`;
+//! activating any item opens its URL in the browser as a normal tab.
 
 mod cdp;
 mod desktop;
@@ -32,7 +32,6 @@ struct State {
     tabs: Snapshot,
     bookmarks: Snapshot,
     history: Snapshot,
-    tab_info: cdp::Tabs,
 }
 
 fn main() {
@@ -42,9 +41,8 @@ fn main() {
         tabs: Snapshot::default(),
         bookmarks: Snapshot::default(),
         history: Snapshot::default(),
-        tab_info: cdp::Tabs::default(),
     });
-    cdp::start(state.tabs.clone(), state.tab_info.clone());
+    cdp::start(state.tabs.clone());
     files::start(profile, state.history.clone(), state.bookmarks.clone());
 
     let out = Arc::new(Mutex::new(std::io::stdout()));
@@ -65,10 +63,10 @@ fn main() {
                 reply(&out, json!({"type": "results", "id": id, "items": items}));
             }
             Request::Activate { id, key, action } => {
-                // Activation may wait on the browser and niri; don't block queries meanwhile.
-                let (state, out) = (state.clone(), out.clone());
+                // Activation waits on the browser and niri; don't block queries meanwhile.
+                let out = out.clone();
                 std::thread::spawn(move || {
-                    let msg = match activate(&state, &key, action.as_deref()) {
+                    let msg = match activate(&key, action.as_deref()) {
                         Ok(()) => json!({"type": "ok", "id": id}),
                         Err(e) => json!({"type": "error", "id": id, "message": format!("{e:#}")}),
                     };
@@ -86,39 +84,18 @@ fn reply(out: &Mutex<std::io::Stdout>, msg: Value) {
     let _ = out.write_all(line.as_bytes()).and_then(|_| out.flush());
 }
 
-fn activate(state: &State, key: &str, action: Option<&str>) -> Result<()> {
-    if let Some(target) = key.strip_prefix("t:") {
-        let (title, url) = state
-            .tab_info
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(target)
-            .cloned()
-            .ok_or_else(|| anyhow!("tab is gone"))?;
-        return match action {
-            None => {
-                cdp::activate(target)?;
-                desktop::focus_browser(Some(&title));
-                Ok(())
-            }
-            Some("close") => cdp::close(target),
-            Some("copy") => desktop::copy(&url),
-            Some(a) => Err(anyhow!("unknown action {a}")),
-        };
-    }
+fn activate(key: &str, action: Option<&str>) -> Result<()> {
     let url = key.strip_prefix("u:").ok_or_else(|| anyhow!("bad key {key}"))?;
     match action {
         None => {
-            if let Err(e) = cdp::new_tab(url) {
-                eprintln!("helide: new tab via DevTools failed ({e:#}); launching browser");
-                desktop::spawn(&[&desktop::browser_command(), url])?;
-            }
-            desktop::focus_browser(None);
+            // The running browser opens it in a normal foreground tab in its last active window.
+            desktop::spawn(&[&desktop::browser_command(), url])?;
+            desktop::focus_browser();
             Ok(())
         }
         Some("here") => {
             desktop::navigate_current(url)?;
-            desktop::focus_browser(None);
+            desktop::focus_browser();
             Ok(())
         }
         Some("copy") => desktop::copy(url),

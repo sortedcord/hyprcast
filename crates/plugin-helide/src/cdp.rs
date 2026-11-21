@@ -1,11 +1,12 @@
-//! Open tabs via the DevTools protocol (Helide's "agent access").
+//! Open tabs via the DevTools protocol (Helide's "agent access"), for listing only.
 //!
 //! A background thread keeps one browser-level websocket open with
 //! `Target.setDiscoverTargets`, so the tab list is pushed to us and a query
-//! never waits on the browser. Commands use the DevTools HTTP endpoints.
+//! never waits on the browser. Nothing is sent to the browser besides that:
+//! Helide puts DevTools-created tabs in its background Agent group and ignores
+//! DevTools activation, so opening goes through the browser command instead.
 
 use std::collections::HashMap;
-use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::Duration;
 
@@ -30,14 +31,11 @@ struct TargetInfo {
     url: String,
 }
 
-/// Live tab info by target id, for activation without re-querying.
-pub type Tabs = std::sync::Arc<std::sync::RwLock<HashMap<String, (String, String)>>>; // id -> (title, url)
-
-pub fn start(snap: Snapshot, tabs: Tabs) {
+pub fn start(snap: Snapshot) {
     std::thread::spawn(move || {
         let mut last_err = String::new();
         loop {
-            match stream(&snap, &tabs) {
+            match stream(&snap) {
                 Ok(()) => last_err.clear(),
                 Err(e) => {
                     let msg = format!("{e:#}");
@@ -48,13 +46,12 @@ pub fn start(snap: Snapshot, tabs: Tabs) {
                 }
             }
             index::publish(&snap, Vec::new());
-            tabs.write().unwrap_or_else(|e| e.into_inner()).clear();
             std::thread::sleep(Duration::from_secs(2));
         }
     });
 }
 
-fn stream(snap: &Snapshot, tabs: &Tabs) -> Result<()> {
+fn stream(snap: &Snapshot) -> Result<()> {
     let (port, path) = profile::devtools()?;
     let tcp = TcpStream::connect(("127.0.0.1", port)).context("connecting to DevTools")?;
     tcp.set_nodelay(true)?;
@@ -95,52 +92,10 @@ fn stream(snap: &Snapshot, tabs: &Tabs) -> Result<()> {
                 .values()
                 .map(|t| {
                     let sub = format!("Tab · {}", host(&t.url));
-                    Entry::new(Source::Tab, format!("t:{}", t.target_id), t.url.clone(), t.title.clone(), sub, 1.0)
+                    Entry::new(Source::Tab, format!("u:{}", t.url), t.url.clone(), t.title.clone(), sub, 1.0)
                 })
                 .collect();
             index::publish(snap, entries);
-            *tabs.write().unwrap_or_else(|e| e.into_inner()) =
-                targets.values().map(|t| (t.target_id.clone(), (t.title.clone(), t.url.clone()))).collect();
         }
     }
-}
-
-/// Minimal HTTP/1.1 request to the DevTools endpoint.
-fn http(method: &str, path: &str) -> Result<String> {
-    let (port, _) = profile::devtools()?;
-    let mut s = TcpStream::connect(("127.0.0.1", port)).context("connecting to DevTools")?;
-    s.set_read_timeout(Some(Duration::from_secs(3)))?;
-    write!(s, "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n")?;
-    let mut resp = String::new();
-    s.read_to_string(&mut resp)?;
-    let status = resp.lines().next().unwrap_or("");
-    if !status.contains(" 200") {
-        let body = resp.split_once("\r\n\r\n").map_or("", |(_, b)| b).trim();
-        bail!("DevTools {method} {path}: {status} {body}");
-    }
-    Ok(resp)
-}
-
-pub fn activate(target: &str) -> Result<()> {
-    http("GET", &format!("/json/activate/{target}")).map(drop)
-}
-
-pub fn close(target: &str) -> Result<()> {
-    http("GET", &format!("/json/close/{target}")).map(drop)
-}
-
-pub fn new_tab(url: &str) -> Result<()> {
-    http("PUT", &format!("/json/new?{}", percent_encode(url))).map(drop)
-}
-
-fn percent_encode(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() * 3);
-    for b in s.bytes() {
-        if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
 }
