@@ -26,7 +26,7 @@ Typical full round trip from client to daemon and back is about **25 µs at p50 
 ## Install
 
 ```sh
-cargo install --path crates/daemon && cargo install --path crates/cli
+cargo install --root ~/.local --path crates/daemon && cargo install --root ~/.local --path crates/cli
 cp dist/systemd/hyprbeam.{socket,service} ~/.config/systemd/user/
 systemctl --user enable --now hyprbeam.socket   # daemon starts on first connection
 hyprbeam q fire

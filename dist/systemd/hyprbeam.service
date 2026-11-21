@@ -5,7 +5,7 @@ After=hyprbeam.socket graphical-session.target
 PartOf=graphical-session.target
 
 [Service]
-ExecStart=%h/.cargo/bin/hyprbeamd
+ExecStart=%h/.local/bin/hyprbeamd
 Restart=on-failure
 
 [Install]
