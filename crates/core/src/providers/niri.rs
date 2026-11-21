@@ -234,6 +234,7 @@ impl crate::Provider for Windows {
                     id: "close".into(),
                     title: "Close Window".into(),
                 }],
+                ..Default::default()
             });
         }
     }

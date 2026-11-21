@@ -34,6 +34,9 @@ pub struct Entry {
     pub subtitle: String,
     /// Popularity / recency multiplier, around 1.0.
     pub boost: f32,
+    /// Passed to the frontend, which opens the item itself.
+    pub data: Value,
+    pub icon: Option<String>,
     title32: Utf32String,
     url32: Utf32String,
 }
@@ -45,6 +48,8 @@ impl Entry {
         Self {
             title32: Utf32String::from(title.as_str()),
             url32: Utf32String::from(short),
+            data: json!({"kind": "browser-url", "url": url}),
+            icon: None,
             source,
             key,
             url,
@@ -192,14 +197,17 @@ fn word_start(hay: Utf32Str<'_>, i: u32) -> bool {
 }
 
 fn item(score: f32, e: &Entry) -> Value {
-    let actions = json!([
-        {"id": "here", "title": "Open in Current Tab"},
-        {"id": "copy", "title": "Copy URL"},
-    ]);
-    let icon = match e.source {
+    let icon = e.icon.as_deref().unwrap_or(match e.source {
         Source::Tab => "helium-browser",
         Source::Bookmark => "bookmarks",
         Source::History => "document-open-recent",
+    });
+    let actions = match e.source {
+        Source::Tab => json!([{"id": "copy", "title": "Copy URL"}]),
+        _ => json!([
+            {"id": "here", "title": "Open in Current Tab"},
+            {"id": "copy", "title": "Copy URL"},
+        ]),
     };
     json!({
         "key": e.key,
@@ -208,6 +216,7 @@ fn item(score: f32, e: &Entry) -> Value {
         "icon": icon,
         "score": score,
         "actions": actions,
+        "data": e.data,
     })
 }
 

@@ -2,7 +2,6 @@
 
 use std::path::PathBuf;
 
-use anyhow::{bail, Context, Result};
 
 /// Profile root (the directory holding `Local State`).
 /// `$HELIDE_USER_DATA_DIR`, else `~/.config/net.imput.helium`.
@@ -28,18 +27,13 @@ pub fn profile_dir() -> PathBuf {
     root.join(name.unwrap_or_else(|| "Default".into()))
 }
 
-/// DevTools (agent access) port and browser websocket path, from `DevToolsActivePort`.
-pub fn devtools() -> Result<(u16, String)> {
-    let path = user_data_dir().join("DevToolsActivePort");
-    let s = std::fs::read_to_string(&path)
-        .with_context(|| format!("{} missing; is agent access on and the browser running?", path.display()))?;
-    let mut lines = s.lines();
-    let port: u16 = lines.next().unwrap_or("").trim().parse().context("bad DevToolsActivePort")?;
-    let ws = lines.next().unwrap_or("").trim().to_owned();
-    if !ws.starts_with('/') {
-        bail!("bad DevToolsActivePort");
+/// Tab list written by the Island Tabs extension's native host: `$XDG_RUNTIME_DIR/island-tabs.json`.
+pub fn tabs_file() -> PathBuf {
+    if let Some(p) = std::env::var_os("HELIDE_TABS_FILE") {
+        return p.into();
     }
-    Ok((port, ws))
+    let dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    dir.join("island-tabs.json")
 }
 
 /// Chromium timestamps are microseconds since 1601-01-01 UTC.

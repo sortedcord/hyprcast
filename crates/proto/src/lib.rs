@@ -10,6 +10,7 @@
 //! Sending a new `Query` cancels any in-flight one on the same connection.
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
 
@@ -79,6 +80,10 @@ pub struct Item {
     pub highlights: Vec<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actions: Vec<Action>,
+    /// Provider-specific details for frontends, e.g. `kind: browser-tab` with the tab's ids.
+    /// Frontends that recognise a `kind` may handle the item themselves instead of `Activate`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub data: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

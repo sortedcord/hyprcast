@@ -48,7 +48,8 @@ Responses: `results {id, items, done}`, `activated`, `reloaded`, `pong`, `error 
 * A new `query` on the same connection cancels the previous one. Clients should still drop any frame
   whose `id` is not the latest.
 * `items[].highlights` are char indices into `title`. `items[].actions` are secondary actions; pass
-  one as `activate.action`.
+  one as `activate.action`. `items[].data` holds provider-specific string fields for frontends. A
+  frontend that recognises `data.kind` may handle the item itself instead of sending `activate`.
 
 Frontends that can't do binary framing (QML, shell scripts) can run `hyprbeam pipe` instead: it holds
 one daemon connection and speaks the same messages as JSON, one request per stdin line and one
@@ -78,7 +79,7 @@ The plugin reads one JSON object per line on stdin and writes one per line on st
 {"type":"query","id":1,"text":"git"}
 {"type":"activate","id":2,"key":"https://…","action":null}
 // plugin → daemon (echo the id)
-{"type":"results","id":1,"items":[{"key":"…","title":"…","subtitle":"…","icon":"…","score":12.0,"actions":[{"id":"copy","title":"Copy"}]}]}
+{"type":"results","id":1,"items":[{"key":"…","title":"…","subtitle":"…","icon":"…","score":12.0,"actions":[{"id":"copy","title":"Copy"}],"data":{"kind":"…"}}]}
 {"type":"ok","id":2}
 {"type":"error","id":2,"message":"…"}
 ```
@@ -89,8 +90,16 @@ query (at most once per second). See `examples/plugins/bookmarks/`.
 
 ### Browser: tabs, bookmarks, history (`hyprbeam-helide`)
 
-For Helide (and Helium; other Chromium browsers work with the env overrides below). One ranked
-list mixed into normal search, deduplicated so an open tab beats a bookmark beats history.
+For Helide/Helium. One ranked list mixed into normal search, deduplicated so an open tab
+beats a bookmark, which beats history. The plugin only *finds* things. Each item carries `data`
+for the frontend, which opens it itself, and `Activate` on these items returns an error:
+
+| `data.kind` | fields | frontend opens it with (Quickshell `HyprbeamMenu`) |
+|---|---|---|
+| `browser-tab` | `tab_id`, `window_id`, `title`, `url` | `island-tabs-ctl activate` (switch to the open tab) |
+| `browser-url` | `url` | `helium-browser <url>`; action `here` uses the address bar socket |
+
+Both kinds have a `copy` action, and `browser-url` also has `here`.
 
 ```sh
 cargo install --root ~/.local --path crates/plugin-helide
@@ -98,24 +107,17 @@ mkdir -p ~/.config/hyprbeam/plugins/helide && cp dist/plugins/helide/plugin.json
 hyprbeam reload
 ```
 
-| source | how | kept fresh by |
+| source | read from | kept fresh by |
 |---|---|---|
-| tabs | DevTools protocol, read-only: needs **Settings → Behavior → Let AI agents control Helide** | a websocket `Target.setDiscoverTargets` stream |
+| tabs | `$XDG_RUNTIME_DIR/island-tabs.json`, written by the Island Tabs extension's native host. The visible tab of each window is skipped, since it's already a niri window. | inotify |
 | bookmarks | `<profile>/Bookmarks` (JSON) | inotify |
 | history | `<profile>/History` (SQLite, read with `immutable=1`, because the browser holds a lock) | inotify, at most every 3 s |
 
-* **Activating:** opens the URL with `helium-browser <url>`, as a normal tab in the most recently
-  used window, which then gets focus in niri. This applies to tabs too, so you get a new tab rather
-  than a switch to the open one. DevTools is only used to *list* tabs: Helide puts DevTools-created
-  tabs in its background Agent group and ignores DevTools activation.
-* **Actions:** `here` (open in the current tab through the address bar socket, which needs Synergy
-  mode) and `copy`.
 * **Filtering:** a match must be close to a perfect one and coherent: few contiguous runs, or every
   run starting a word, so `gh` matches GitHub and `yt` matches YouTube. History is weighted below
   apps, then by visits, typed count and recency.
 * **Env:** `HELIDE_USER_DATA_DIR` (default `~/.config/net.imput.helium`), `HELIDE_PROFILE`
-  (default: the last used profile), `HELIDE_BROWSER` (default `helium-browser` from `PATH` or `~/.local/bin`),
-  `HELIDE_MIN_QUALITY` (default `0.5`).
+  (default: the last used profile), `HELIDE_TABS_FILE`, `HELIDE_MIN_QUALITY` (default `0.5`).
 
 ## Writing a built-in provider
 

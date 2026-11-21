@@ -90,6 +90,8 @@ pub struct PluginItem {
     pub score: Option<f32>,
     #[serde(default)]
     pub actions: Vec<Action>,
+    #[serde(default)]
+    pub data: std::collections::BTreeMap<String, String>,
 }
 
 type Pending = Arc<StdMutex<HashMap<u64, oneshot::Sender<Incoming>>>>;
@@ -287,6 +289,7 @@ impl Plugin {
                     score,
                     highlights: Vec::new(),
                     actions: p.actions,
+                    data: p.data,
                 }
             })
             .collect())

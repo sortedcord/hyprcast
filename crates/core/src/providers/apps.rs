@@ -78,6 +78,7 @@ impl App {
             score: score as f32,
             highlights: Vec::new(),
             actions: self.actions.clone(),
+            ..Default::default()
         }
     }
 }
