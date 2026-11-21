@@ -24,7 +24,8 @@ const ACTIVATE_TIMEOUT: Duration = Duration::from_secs(5);
 #[derive(Debug, Clone, Deserialize)]
 pub struct Manifest {
     pub name: String,
-    /// argv; a relative program path is resolved against the manifest's directory.
+    /// argv. A program path starting with `~/` is under `$HOME`; other relative paths are
+    /// resolved against the manifest's directory.
     pub exec: Vec<String>,
     /// If set, the plugin only sees queries of the form `<prefix> <text>`, receiving `<text>`.
     #[serde(default)]
@@ -144,10 +145,10 @@ impl Plugin {
             .exec
             .split_first()
             .ok_or_else(|| anyhow!("empty exec"))?;
-        let prog = if prog.contains('/') && Path::new(prog).is_relative() {
-            self.dir.join(prog)
-        } else {
-            PathBuf::from(prog)
+        let prog = match prog.strip_prefix("~/") {
+            Some(rest) => std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default().join(rest),
+            None if prog.contains('/') && Path::new(prog).is_relative() => self.dir.join(prog),
+            None => PathBuf::from(prog),
         };
         let mut child = Command::new(&prog)
             .args(args)

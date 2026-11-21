@@ -21,7 +21,7 @@ Typical full round trip from client to daemon and back is about **25 µs at p50 
 | `crates/proto` | wire types + framing, shared by daemon and clients |
 | `crates/core` | `Engine`, `Provider` trait, frecency, `.desktop` parser, built-in providers |
 | `crates/daemon` | `hyprbeamd`: tokio server, query streaming/cancellation, plugin manager |
-| `crates/cli` | `hyprbeam`: debug client (`query`, `activate`, `repl`, `bench`, `reload`, `ping`) |
+| `crates/cli` | `hyprbeam`: debug client (`query`, `activate`, `repl`, `bench`, `reload`, `ping`) and `pipe`, a JSON bridge for frontends |
 
 ## Install
 
@@ -50,6 +50,11 @@ Responses: `results {id, items, done}`, `activated`, `reloaded`, `pong`, `error 
 * `items[].highlights` are char indices into `title`. `items[].actions` are secondary actions; pass
   one as `activate.action`.
 
+Frontends that can't do binary framing (QML, shell scripts) can run `hyprbeam pipe` instead: it holds
+one daemon connection and speaks the same messages as JSON, one request per stdin line and one
+response per stdout line (e.g. `{"type":"query","id":1,"text":"fire"}`). It exits 0 when stdin
+closes; if the daemon is unreachable or goes away it prints an `error` line and exits 1.
+
 ## Plugins
 
 Put a manifest in `~/.config/hyprbeam/plugins/<name>/plugin.json` (or `plugins/<name>.json`):
@@ -58,7 +63,8 @@ Put a manifest in `~/.config/hyprbeam/plugins/<name>/plugin.json` (or `plugins/<
 { "name": "bm", "exec": ["./bookmarks.py"], "prefix": "bm", "timeout_ms": 200, "min_chars": 0, "lazy": false }
 ```
 
-* `exec`: argv. Relative paths are resolved against the manifest directory.
+* `exec`: argv. `~/` expands to `$HOME`, and other relative paths are resolved against the
+  manifest directory. The systemd unit's `PATH` lacks `~/.local/bin`, so use `~/.local/bin/…`.
 * `prefix` (optional): the plugin only sees `bm <text>` and receives `<text>`. A prefixed query is
   scoped to that plugin, and its results are boosted.
 * `timeout_ms`: replies arriving later are dropped. The UI is never blocked waiting for them.
@@ -80,6 +86,34 @@ The plugin reads one JSON object per line on stdin and writes one per line on st
 `score` is optional; without it the daemon fuzzy-scores `title` itself. Item ids become
 `<plugin name>:<key>`, and frecency applies to them as well. Crashed plugins restart on the next
 query (at most once per second). See `examples/plugins/bookmarks/`.
+
+### Browser: tabs, bookmarks, history (`hyprbeam-helide`)
+
+For Helide (and Helium; other Chromium browsers work with the env overrides below). One ranked
+list mixed into normal search, deduplicated so an open tab beats a bookmark beats history.
+
+```sh
+cargo install --root ~/.local --path crates/plugin-helide
+mkdir -p ~/.config/hyprbeam/plugins/helide && cp dist/plugins/helide/plugin.json ~/.config/hyprbeam/plugins/helide/
+hyprbeam reload
+```
+
+| source | how | kept fresh by |
+|---|---|---|
+| tabs | DevTools protocol: needs **Settings → Behavior → Let AI agents control Helide** | a websocket `Target.setDiscoverTargets` stream |
+| bookmarks | `<profile>/Bookmarks` (JSON) | inotify |
+| history | `<profile>/History` (SQLite, read with `immutable=1`, because the browser holds a lock) | inotify, at most every 3 s |
+
+* **Activating:** a tab switches to it and focuses its window in niri. A bookmark or history entry
+  opens in a new tab, or launches the browser if it isn't running.
+* **Actions:** tabs have `close` and `copy`. URLs have `here` (open in the current tab through the
+  address bar socket, which needs Synergy mode) and `copy`.
+* **Filtering:** a match must be close to a perfect one and coherent: few contiguous runs, or every
+  run starting a word, so `gh` matches GitHub and `yt` matches YouTube. History is weighted below
+  apps, then by visits, typed count and recency.
+* **Env:** `HELIDE_USER_DATA_DIR` (default `~/.config/net.imput.helium`), `HELIDE_PROFILE`
+  (default: the last used profile), `HELIDE_BROWSER` (default `helium-browser`),
+  `HELIDE_MIN_QUALITY` (default `0.5`).
 
 ## Writing a built-in provider
 
