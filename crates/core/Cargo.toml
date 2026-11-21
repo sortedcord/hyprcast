@@ -1,0 +1,15 @@
+[package]
+name = "hyprbeam-core"
+description = "Indexing, matching, ranking and built-in providers for hyprbeam"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+hyprbeam-proto.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rmp-serde.workspace = true
+nucleo-matcher.workspace = true
+notify.workspace = true

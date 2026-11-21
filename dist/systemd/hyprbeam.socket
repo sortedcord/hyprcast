@@ -1,0 +1,9 @@
+[Unit]
+Description=hyprbeam launcher daemon socket
+
+[Socket]
+ListenStream=%t/hyprbeam.sock
+SocketMode=0600
+
+[Install]
+WantedBy=sockets.target

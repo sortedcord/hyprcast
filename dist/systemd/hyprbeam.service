@@ -1,0 +1,12 @@
+[Unit]
+Description=hyprbeam launcher daemon
+Requires=hyprbeam.socket
+After=hyprbeam.socket graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=%h/.cargo/bin/hyprbeamd
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target

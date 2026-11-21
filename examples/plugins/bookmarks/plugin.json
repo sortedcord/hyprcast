@@ -1,0 +1,7 @@
+{
+  "name": "bm",
+  "exec": ["./bookmarks.py"],
+  "prefix": "bm",
+  "timeout_ms": 200,
+  "min_chars": 0
+}
