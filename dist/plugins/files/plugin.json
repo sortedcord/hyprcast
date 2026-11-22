@@ -1,0 +1,6 @@
+{
+  "name": "files",
+  "exec": ["~/.local/bin/hyprbeam-files"],
+  "timeout_ms": 150,
+  "min_chars": 2
+}

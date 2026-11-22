@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/proto", "crates/core", "crates/daemon", "crates/cli", "crates/plugin-helide"]
+members = ["crates/proto", "crates/core", "crates/daemon", "crates/cli", "crates/plugin-helide", "crates/plugin-files"]
 
 [workspace.package]
 version = "0.1.0"

@@ -13,6 +13,7 @@ usage: hyprbeam <command> [args]
   query [-n LIMIT] [--json] [--stream] TEXT...   search; prints the final result list
   activate [--action ID] ITEM_ID                 run an item
   repl                                           one query per stdin line
+  pipe                                           JSON bridge: requests on stdin, responses on stdout
   bench [-n ITERS] [TEXT]                        simulate typing TEXT, report latencies
   reload                                         rescan apps and plugins
   ping
@@ -105,6 +106,7 @@ fn run() -> Result<()> {
         "query" | "q" => cmd_query(rest),
         "activate" | "a" => cmd_activate(rest),
         "repl" => cmd_repl(),
+        "pipe" => cmd_pipe(),
         "bench" => cmd_bench(rest),
         "reload" => {
             Client::connect()?.call(Request::Reload)?;
@@ -228,6 +230,64 @@ fn cmd_repl() -> Result<()> {
         eprint!("> ");
         std::io::stderr().flush()?;
     }
+    Ok(())
+}
+
+/// A JSON bridge for frontends that can't speak MessagePack frames (e.g. QML).
+///
+/// One request per stdin line (the protocol's `Request`, as JSON), one `Response`
+/// per stdout line, flushed as soon as it arrives. A single daemon connection is kept
+/// for the process's lifetime, so a new query still cancels the previous one.
+/// Exits 0 when stdin closes. If the daemon goes away it prints an `error` line and
+/// exits 1, and the frontend restarts it.
+fn cmd_pipe() -> Result<()> {
+    let path = hyprbeam_proto::socket_path();
+    let sock = match UnixStream::connect(&path) {
+        Ok(s) => s,
+        Err(e) => {
+            pipe_out(&Response::Error {
+                message: format!("connecting to {}: {e}", path.display()),
+            })?;
+            std::process::exit(1);
+        }
+    };
+    let mut rd = BufReader::new(sock.try_clone()?);
+    std::thread::spawn(move || {
+        let mut wr = BufWriter::new(sock);
+        for line in std::io::stdin().lock().lines() {
+            let Ok(line) = line else { break };
+            if line.trim().is_empty() {
+                continue;
+            }
+            match serde_json::from_str::<Request>(&line) {
+                Ok(req) => {
+                    if write_frame(&mut wr, &req).is_err() {
+                        break;
+                    }
+                }
+                Err(e) => eprintln!("hyprbeam pipe: bad request: {e}"),
+            }
+        }
+        std::process::exit(0);
+    });
+    loop {
+        match read_frame::<_, Response>(&mut rd) {
+            Ok(resp) => pipe_out(&resp)?,
+            Err(e) => {
+                pipe_out(&Response::Error {
+                    message: format!("daemon connection lost: {e}"),
+                })?;
+                std::process::exit(1);
+            }
+        }
+    }
+}
+
+fn pipe_out(resp: &Response) -> Result<()> {
+    let mut out = std::io::stdout().lock();
+    serde_json::to_writer(&mut out, resp)?;
+    out.write_all(b"\n")?;
+    out.flush()?;
     Ok(())
 }
 

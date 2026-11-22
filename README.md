@@ -119,6 +119,37 @@ hyprbeam reload
 * **Env:** `HELIDE_USER_DATA_DIR` (default `~/.config/net.imput.helium`), `HELIDE_PROFILE`
   (default: the last used profile), `HELIDE_TABS_FILE`, `HELIDE_MIN_QUALITY` (default `0.5`).
 
+### Files (`hyprbeam-files`)
+
+Indexes file and directory names under `~/Downloads`, `~/Documents`, `~/Pictures` and `~/Videos`,
+and nothing else. Like helide it only *finds*: items carry `data.kind = file` with `path`, `name`,
+`dir` and `is_dir` (`"true"`/`"false"`), plus `reveal` and `copy` actions. `Activate` returns an error.
+
+```sh
+cargo install --root ~/.local --path crates/plugin-files
+mkdir -p ~/.config/hyprbeam/plugins/files && cp dist/plugins/files/plugin.json ~/.config/hyprbeam/plugins/files/
+cp dist/plugins/files/files.toml ~/.config/hyprbeam/files.toml   # optional: every key has a default
+hyprbeam reload
+```
+
+Config is `~/.config/hyprbeam/files.toml` (or `$HYPRBEAM_FILES_CONFIG`); a missing file means defaults,
+and an invalid one is logged and ignored. Unknown keys are an error.
+
+| key | default | |
+|---|---|---|
+| `roots` | the four dirs above | Must be one of them or inside one. Roots are canonicalised, so `..` and symlinks can't escape. Others are skipped with a warning. |
+| `exclude` | `node_modules`, `target`, `__pycache__`, `*.part`, `*.crdownload`, `*.tmp`, `*~` | Globs on file names. A directory match skips the subtree. |
+| `include_hidden` | `false` | dotfiles and dot-directories |
+| `include_dirs` | `true` | directories as results |
+| `max_depth` | `12` | levels below a root |
+| `max_entries` | `100000` | the index is partial beyond this |
+| `limit` | `8` | results per query |
+| `min_quality` | `0.5` | how close to a perfect match a result must be (0 to 1) |
+
+Symlinks are never followed. The index is built at startup (about a millisecond per 500 entries) and
+rebuilt 1.5 s after the last inotify change under a root. Names match fully, a match only through a
+parent directory name counts 0.6, and files modified recently get up to a 25% boost.
+
 ## Writing a built-in provider
 
 Implement `hyprbeam_core::Provider` and add it to `providers::defaults()`. `query` runs on every

@@ -1,0 +1,16 @@
+# ~/.config/hyprbeam/files.toml: configuration for hyprbeam-files.
+# Every key is optional; the values below are the defaults. Run `hyprbeam reload` after editing.
+
+# Directories to index. For safety they must be one of ~/Downloads, ~/Documents, ~/Pictures,
+# ~/Videos, or a directory inside one of them. Anything else is ignored with a warning.
+roots = ["~/Downloads", "~/Documents", "~/Pictures", "~/Videos"]
+
+# File-name globs to skip (a match on a directory skips its whole subtree).
+exclude = ["node_modules", "target", "__pycache__", "*.part", "*.crdownload", "*.tmp", "*~"]
+
+include_hidden = false   # index dotfiles and dot-directories
+include_dirs = true      # make directories searchable, not just files
+max_depth = 12           # levels below a root
+max_entries = 100000     # stop indexing after this many entries
+limit = 8                # results returned per query
+min_quality = 0.5        # 0..1, how close to a perfect match a result has to be
