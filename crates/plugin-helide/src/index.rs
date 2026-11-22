@@ -197,11 +197,7 @@ fn word_start(hay: Utf32Str<'_>, i: u32) -> bool {
 }
 
 fn item(score: f32, e: &Entry) -> Value {
-    let icon = e.icon.as_deref().unwrap_or(match e.source {
-        Source::Tab => "helium-browser",
-        Source::Bookmark => "bookmarks",
-        Source::History => "document-open-recent",
-    });
+    let icon = e.icon.clone().unwrap_or_else(|| crate::favicon::default_icon(&e.url));
     let actions = match e.source {
         Source::Tab => json!([{"id": "copy", "title": "Copy URL"}]),
         _ => json!([

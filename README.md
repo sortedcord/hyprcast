@@ -21,6 +21,7 @@ Typical full round trip from client to daemon and back is about **25 µs at p50 
 | `crates/proto` | wire types + framing, shared by daemon and clients |
 | `crates/core` | `Engine`, `Provider` trait, frecency, `.desktop` parser, built-in providers |
 | `crates/daemon` | `hyprbeamd`: tokio server, query streaming/cancellation, plugin manager |
+| `crates/icons` | bundled default SVG icons (written to `~/.cache/hyprbeam/icons/` on first use) and the shared cache directory, used by the plugins |
 | `crates/cli` | `hyprbeam`: debug client (`query`, `activate`, `repl`, `bench`, `reload`, `ping`) and `pipe`, a JSON bridge for frontends |
 
 ## Install
@@ -116,6 +117,11 @@ hyprbeam reload
 * **Filtering:** a match must be close to a perfect one and coherent: few contiguous runs, or every
   run starting a word, so `gh` matches GitHub and `yt` matches YouTube. History is weighted below
   apps, then by visits, typed count and recency.
+* **Icons:** `icon` is an absolute path. Favicons are cached per domain in
+  `~/.cache/hyprbeam/favicons/<host>.png`. Missing ones are copied out of the profile's `Favicons`
+  database (refreshed after 30 days, never read while searching), then Island Tabs' own
+  `~/.cache/island-tabs/<host>.png` is tried. Nothing is fetched from the network. With no favicon,
+  `file://` URLs get a file-type icon and everything else the bundled web page icon.
 * **Env:** `HELIDE_USER_DATA_DIR` (default `~/.config/net.imput.helium`), `HELIDE_PROFILE`
   (default: the last used profile), `HELIDE_TABS_FILE`, `HELIDE_MIN_QUALITY` (default `0.5`).
 
@@ -145,6 +151,9 @@ and an invalid one is logged and ignored. Unknown keys are an error.
 | `max_entries` | `100000` | the index is partial beyond this |
 | `limit` | `8` | results per query |
 | `min_quality` | `0.5` | how close to a perfect match a result must be (0 to 1) |
+
+Results get a bundled icon by file type (folder, image, video, audio, PDF, document, spreadsheet,
+presentation, archive, code, generic file).
 
 Symlinks are never followed. The index is built at startup (about a millisecond per 500 entries) and
 rebuilt 1.5 s after the last inotify change under a root. Names match fully, a match only through a

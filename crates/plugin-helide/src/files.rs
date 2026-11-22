@@ -9,6 +9,7 @@ use notify::{RecursiveMode, Watcher};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::Value;
 
+use crate::favicon;
 use crate::index::{self, host, Entry, Snapshot, Source};
 use crate::profile::chrome_time_to_unix;
 
@@ -115,7 +116,11 @@ fn reload(which: Source, profile: &Path, snap: &Snapshot) {
     let res = match which {
         Source::History => load_history(profile),
         _ => load_bookmarks(profile),
-    };
+    }
+    .map(|mut entries| {
+        favicon::apply(profile, &mut entries);
+        entries
+    });
     match res {
         Ok(entries) => {
             eprintln!("helide: loaded {} {:?} entries in {:?}", entries.len(), which, t.elapsed());

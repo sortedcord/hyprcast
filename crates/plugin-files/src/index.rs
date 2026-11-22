@@ -129,31 +129,13 @@ fn word_start(hay: Utf32Str<'_>, i: u32) -> bool {
     !p.is_alphanumeric() || (p.is_lowercase() && c.is_uppercase()) || (p.is_alphabetic() != c.is_alphabetic())
 }
 
-fn icon(e: &Entry) -> &'static str {
-    if e.is_dir {
-        return "folder";
-    }
-    let ext = e.name.rsplit_once('.').map_or(String::new(), |(_, x)| x.to_lowercase());
-    match ext.as_str() {
-        "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "svg" | "avif" | "heic" | "tiff" => "image-x-generic",
-        "mp4" | "mkv" | "webm" | "mov" | "avi" | "m4v" | "flv" => "video-x-generic",
-        "mp3" | "flac" | "ogg" | "opus" | "wav" | "m4a" => "audio-x-generic",
-        "pdf" => "application-pdf",
-        "doc" | "docx" | "odt" | "rtf" => "x-office-document",
-        "xls" | "xlsx" | "ods" | "csv" => "x-office-spreadsheet",
-        "ppt" | "pptx" | "odp" => "x-office-presentation",
-        "zip" | "tar" | "gz" | "xz" | "bz2" | "zst" | "7z" | "rar" | "iso" => "package-x-generic",
-        _ => "text-x-generic",
-    }
-}
-
 fn item(score: f32, e: &Entry) -> Value {
     let path = e.path.to_string_lossy();
     json!({
         "key": path,
         "title": e.name,
         "subtitle": e.dir,
-        "icon": icon(e),
+        "icon": hyprbeam_icons::path_for_file(&e.name, e.is_dir),
         "score": score,
         "actions": [
             {"id": "reveal", "title": "Show in Folder"},
@@ -204,6 +186,6 @@ mod tests {
         assert_eq!(r[0]["data"]["kind"], "file");
         assert_eq!(r[0]["data"]["path"], "/home/u/Documents/report.pdf");
         assert_eq!(r[0]["subtitle"], "~/Documents");
-        assert_eq!(r[0]["icon"], "application-pdf");
+        assert!(r[0]["icon"].as_str().unwrap().ends_with("pdf.svg"));
     }
 }

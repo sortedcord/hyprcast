@@ -154,6 +154,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "globset",
+ "hyprbeam-icons",
  "notify",
  "nucleo-matcher",
  "serde",
@@ -166,12 +167,17 @@ name = "hyprbeam-helide"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "hyprbeam-icons",
  "notify",
  "nucleo-matcher",
  "rusqlite",
  "serde",
  "serde_json",
 ]
+
+[[package]]
+name = "hyprbeam-icons"
+version = "0.1.0"
 
 [[package]]
 name = "hyprbeam-proto"

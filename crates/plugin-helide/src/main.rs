@@ -5,6 +5,7 @@
 //! things: each item's `data` (`kind` = `browser-tab` or `browser-url`) tells the
 //! frontend what to open, and the frontend opens or switches to it itself.
 
+mod favicon;
 mod files;
 mod index;
 mod profile;
@@ -41,7 +42,7 @@ fn main() {
         bookmarks: Snapshot::default(),
         history: Snapshot::default(),
     };
-    tabs::start(profile::tabs_file(), state.tabs.clone());
+    tabs::start(profile::tabs_file(), profile.clone(), state.tabs.clone());
     files::start(profile, state.history.clone(), state.bookmarks.clone());
 
     let out = Mutex::new(std::io::stdout());

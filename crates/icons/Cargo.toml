@@ -1,0 +1,6 @@
+[package]
+name = "hyprbeam-icons"
+description = "Bundled default icons and the cache directory shared by hyprbeam plugins"
+version.workspace = true
+edition.workspace = true
+license.workspace = true

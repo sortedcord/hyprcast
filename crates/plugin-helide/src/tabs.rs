@@ -11,6 +11,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::files::skip_url;
+use crate::favicon;
 use crate::index::{self, host, Entry, Snapshot, Source};
 
 const DEBOUNCE: Duration = Duration::from_millis(50);
@@ -72,15 +73,18 @@ pub fn load(path: &Path) -> Result<Vec<Entry>> {
         .collect())
 }
 
-fn reload(path: &Path, snap: &Snapshot) {
+fn reload(path: &Path, profile: &Path, snap: &Snapshot) {
     match load(path) {
-        Ok(entries) => index::publish(snap, entries),
+        Ok(mut entries) => {
+            favicon::apply(profile, &mut entries);
+            index::publish(snap, entries);
+        }
         Err(e) => eprintln!("helide: tabs: {e:#}"),
     }
 }
 
-pub fn start(path: PathBuf, snap: Snapshot) {
-    reload(&path, &snap);
+pub fn start(path: PathBuf, profile: PathBuf, snap: Snapshot) {
+    reload(&path, &profile, &snap);
     let Some(dir) = path.parent().map(Path::to_owned) else { return };
     let name = path.file_name().map(|n| n.to_owned());
     let (tx, rx) = mpsc::channel::<()>();
@@ -101,7 +105,7 @@ pub fn start(path: PathBuf, snap: Snapshot) {
         let _watcher = watcher;
         while rx.recv().is_ok() {
             while rx.recv_timeout(DEBOUNCE).is_ok() {}
-            reload(&path, &snap);
+            reload(&path, &profile, &snap);
         }
     });
 }
