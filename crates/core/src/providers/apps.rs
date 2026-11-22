@@ -159,9 +159,8 @@ impl Provider for Apps {
             return;
         }
         for app in apps.iter() {
-            let primary = pattern.score(app.name.slice(..), m);
-            let secondary = pattern
-                .score(app.secondary.slice(..), m)
+            let primary = crate::coherent_score(pattern, app.name.slice(..), m);
+            let secondary = crate::coherent_score(pattern, app.secondary.slice(..), m)
                 .map(|s| s / SECONDARY_WEIGHT);
             if let Some(score) = primary.max(secondary) {
                 out.push(app.item(score));

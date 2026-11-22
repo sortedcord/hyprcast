@@ -212,9 +212,8 @@ impl crate::Provider for Windows {
             .unwrap_or_else(|e| e.into_inner())
             .clone();
         for w in snap.iter() {
-            let Some(score) = pattern
-                .score(w.title32.slice(..), m)
-                .max(pattern.score(w.app32.slice(..), m))
+            let Some(score) = crate::coherent_score(pattern, w.title32.slice(..), m)
+                .max(crate::coherent_score(pattern, w.app32.slice(..), m))
             else {
                 continue;
             };

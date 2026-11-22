@@ -32,6 +32,46 @@ pub fn parse_pattern(text: &str) -> Pattern {
     Pattern::parse(text, CaseMatching::Smart, Normalization::Smart)
 }
 
+/// Fuzzy score of `pattern` against `hay`, or `None` if it doesn't match or the match is only
+/// letters scattered across the string: `initiate` must not match
+/// `Volume Control pavucontrol PulseAudio Microphone Fade Balance Input Devices ...`.
+/// A match reads as intended if it has few contiguous runs (`fir` in `Firefox`) or every run
+/// starts a word (`gh` in `GitHub`) within a short span, so initials of far-apart words
+/// (`fir` from `Fade ... Input ... Recording`) don't count.
+pub fn coherent_score(pattern: &Pattern, hay: Utf32Str<'_>, m: &mut Matcher) -> Option<u32> {
+    let score = pattern.score(hay, m)?;
+    thread_local! {
+        static INDICES: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
+    }
+    INDICES.with(|idx| {
+        let idx = &mut *idx.borrow_mut();
+        idx.clear();
+        pattern.indices(hay, m, idx)?;
+        idx.sort_unstable();
+        idx.dedup();
+        let needle: usize = pattern.atoms.iter().map(|a| a.needle_text().chars().count()).sum();
+        let max_runs = pattern.atoms.len() + needle / 4;
+        let (mut runs, mut all_word_starts, mut prev) = (0, true, None);
+        for &i in idx.iter() {
+            if prev != Some(i.wrapping_sub(1)) {
+                runs += 1;
+                all_word_starts &= word_start(hay, i);
+            }
+            prev = Some(i);
+        }
+        let span = idx.last().zip(idx.first()).map_or(0, |(l, f)| (l - f + 1) as usize);
+        (runs <= max_runs || (all_word_starts && span <= needle * 6)).then_some(score)
+    })
+}
+
+fn word_start(hay: Utf32Str<'_>, i: u32) -> bool {
+    if i == 0 {
+        return true;
+    }
+    let (p, c) = (hay.get(i - 1), hay.get(i));
+    !p.is_alphanumeric() || (p.is_lowercase() && c.is_uppercase()) || (p.is_alphabetic() != c.is_alphabetic())
+}
+
 /// Run `f` with this thread's reusable matcher (avoids reallocating its scratch buffers).
 pub fn with_matcher<R>(f: impl FnOnce(&mut Matcher) -> R) -> R {
     MATCHER.with(|m| f(&mut m.borrow_mut()))
@@ -164,5 +204,27 @@ impl Engine {
         for p in &self.providers {
             p.reload();
         }
+    }
+}
+
+#[cfg(test)]
+mod coherent_tests {
+    use super::*;
+    use nucleo_matcher::Utf32String;
+
+    fn hit(q: &str, hay: &str) -> bool {
+        let h = Utf32String::from(hay);
+        with_matcher(|m| coherent_score(&parse_pattern(q), h.slice(..), m).is_some())
+    }
+
+    #[test]
+    fn rejects_scattered_keeps_intended() {
+        let kw = "Volume Control pavucontrol PulseAudio Microphone Volume Fade Balance Headset Speakers Headphones Audio Mixer Output Input Devices Playback Recording System Sounds Sound Card Settings Preferences";
+        assert!(!hit("initiate", kw));
+        assert!(!hit("fir", kw));
+        assert!(hit("vol", kw));
+        assert!(hit("fir", "Firefox"));
+        assert!(hit("gh", "GitHub"));
+        assert!(hit("code", "Visual Studio Code"));
     }
 }
